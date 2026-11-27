@@ -136,6 +136,31 @@ export async function isAdUrl(url, type = "media", originURL = undefined) {
   }
 }
 
+/**
+ * Kick off the engine build without awaiting it. Hot paths (playlist
+ * rewriting) call this so the first playlist after a cold start is never
+ * stalled behind ~8 MB of filter-list downloads; later playlists get the
+ * full list-based matching once the engine is ready.
+ */
+export function warmEngine() {
+  getEngine().catch(() => {});
+}
+
+/** Synchronous match against the already-loaded engine (not ready = no match). */
+export function isAdUrlSync(url, type = "media", originURL = undefined) {
+  if (!engineReady || !engine) return false;
+  if (!url || !/^https?:\/\//i.test(String(url))) return false;
+  try {
+    const details = { url: String(url), type };
+    if (originURL) details.originURL = originURL;
+    const blocked = engine.matchRequest(details) === 1;
+    if (blocked) blockedCount += 1;
+    return blocked;
+  } catch {
+    return false;
+  }
+}
+
 /** Number of requests this process has blocked (for /api/ubo/status). */
 export function getBlockedCount() {
   return blockedCount;
@@ -174,6 +199,11 @@ function hasAdMarkerTag(line) {
  */
 export async function stripAdsFromPlaylist(text, baseUrl) {
   if (!text || typeof text !== "string") return text;
+  // Never block a playlist response on the engine: match with whatever is
+  // loaded right now and warm the full engine in the background for the next
+  // playlists. (Awaiting the build here used to stall playback for seconds on
+  // a cold start — and raced the undici socket bug — on every first play.)
+  if (!engineReady) warmEngine();
   const lines = text.split(/\r?\n/);
   const out = [];
   let group = []; // tags + one URI forming a segment
@@ -211,7 +241,7 @@ export async function stripAdsFromPlaylist(text, baseUrl) {
       try {
         resolved = new URL(t, baseUrl).href;
       } catch {}
-      const blocked = resolved ? await isAdUrl(resolved, "media", baseUrl) : false;
+      const blocked = resolved ? isAdUrlSync(resolved, "media", baseUrl) : false;
       if (blocked) {
         group = []; // drop this segment and its tags
       } else {

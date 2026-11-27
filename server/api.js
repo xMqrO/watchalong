@@ -19,8 +19,32 @@ import {
 // Warm/build the uBO engine without letting failures break the request.
 async function getEngineSafe() {
   try {
-    await getUboEngine();
+    await getEngine();
   } catch {}
+}
+
+// ── Node 24 undici guard ────────────────────────────────────────────────
+// Node 24's bundled undici can trip `assert(!this.paused)` inside
+// Parser.finish when an upstream TLS socket closes mid-parse (reproduced
+// while the uBO engine fetches its filter lists). The throw happens inside a
+// socket callback, so no try/catch can reach it — one flaky socket would kill
+// the whole server (or 500 the Vercel function, which is what broke CNO
+// playback). Swallow exactly that assertion; everything else still exits.
+if (!globalThis.__waUndiciGuard) {
+  globalThis.__waUndiciGuard = true;
+  process.on("uncaughtException", (err) => {
+    const stack = String((err && err.stack) || "");
+    if (
+      err &&
+      err.code === "ERR_ASSERTION" &&
+      /undici|node:internal\/deps\//.test(stack)
+    ) {
+      console.warn("[guard] undici parser assertion swallowed:", err.message);
+      return;
+    }
+    console.error("[fatal] uncaught exception:", err);
+    process.exit(1);
+  });
 }
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -1112,12 +1136,14 @@ async function fetchCnoApi(serverId, type, id, season, episode) {
     // Master playlists are kept whole (see handleCnoResolve) so the player
     // can choose a quality; _directM3u8 stays as the single-variant fallback.
     const masterUrl = /#EXT-X-STREAM-INF/i.test(text) ? res.url : null;
-    // Check if it's a master playlist referencing Lumenbox quality playlists.
-    const lumen = /(https?:\/\/v\.lumenbox\.top\/[^\s"'#]+\.m3u8[^\s"'#]*)/i.exec(text);
-    if (lumen) return { _directM3u8: lumen[1], _masterUrl: masterUrl };
+    // Check if it's a master playlist referencing the CDN's quality playlists.
+    // The CDN host rotates (v.lumenbox.top → v.prismdesk.top, …), so match the
+    // known family first and fall back to any absolute playlist URL.
+    const cdn = /(https?:\/\/v\.(?:lumenbox|prismdesk)\.top\/[^\s"'#]+\.m3u8[^\s"'#]*)/i.exec(text);
+    if (cdn) return { _directM3u8: cdn[1], _masterUrl: masterUrl };
     // Generic m3u8 URL in body
     const generic = /(https?:\/\/[^\s"'#]+\.m3u8[^\s"'#]*)/i.exec(text);
-    if (generic) return { _directM3u8: generic[1] };
+    if (generic) return { _directM3u8: generic[1], _masterUrl: masterUrl };
     // No absolute URL found — the body itself is the stream. Stash it and its final URL.
     return { _m3u8Body: text, _m3u8BaseUrl: res.url };
   }
@@ -1125,7 +1151,7 @@ async function fetchCnoApi(serverId, type, id, season, episode) {
     return JSON.parse(text);
   } catch {
     // Try to extract a URL from whatever text came back
-    const lumen = /(https?:\/\/v\.lumenbox\.top\/v\/[a-f0-9]+\/[^"'\s\n]+\.m3u8[^"'\s\n]*)/i.exec(text);
+    const lumen = /(https?:\/\/v\.(?:lumenbox|prismdesk)\.top\/v\/[a-f0-9]+\/[^"'\s\n]+\.m3u8[^"'\s\n]*)/i.exec(text);
     if (lumen) return { _directM3u8: lumen[1] };
     const generic = /(https?:\/\/[^"'\s\n]+\.m3u8[^"'\s\n]*)/i.exec(text);
     if (generic) return { _directM3u8: generic[1] };
@@ -1137,7 +1163,7 @@ function extractM3u8FromCnoResponse(data) {
   if (data?._directM3u8) return data._directM3u8;
   if (data?._m3u8Body) {
     // We have a raw m3u8 body. Find any absolute CDN URL inside it.
-    const lumen = /(https?:\/\/v\.lumenbox\.top\/[^\s"'#]+\.m3u8[^\s"'#]*)/i.exec(data._m3u8Body);
+    const lumen = /(https?:\/\/v\.(?:lumenbox|prismdesk)\.top\/[^\s"'#]+\.m3u8[^\s"'#]*)/i.exec(data._m3u8Body);
     if (lumen) return lumen[1];
     const generic = /(https?:\/\/[^\s"'#]+\.m3u8[^\s"'#]*)/i.exec(data._m3u8Body);
     if (generic) return generic[1];
@@ -1145,7 +1171,7 @@ function extractM3u8FromCnoResponse(data) {
     return null;
   }
   const str = JSON.stringify(data);
-  const lumen = /(https?:\/\/v\.lumenbox\.top\/v\/[a-f0-9]+\/[^"'\s]+\.m3u8[^"'\s]*)/i.exec(str);
+  const lumen = /(https?:\/\/v\.(?:lumenbox|prismdesk)\.top\/v\/[a-f0-9]+\/[^"'\s]+\.m3u8[^"'\s]*)/i.exec(str);
   if (lumen) return lumen[1];
   const generic = /(https?:\/\/[^"'\s]+\.m3u8[^"'\s]*)/i.exec(str);
   if (generic) return generic[1];
@@ -1288,7 +1314,10 @@ async function handleCnoResolve(req, res) {
 
   if (!id || !/^\d+$/.test(id)) return sendJson(res, 400, { error: "Invalid id" });
 
+  let notInLibrary = 0;
+  let attempts = 0;
   for (const serverId of CNO_SERVERS) {
+    attempts++;
     try {
       const data = await fetchCnoApi(serverId, type, id, season, episode);
       const m3u8 = extractM3u8FromCnoResponse(data);
@@ -1297,7 +1326,7 @@ async function handleCnoResolve(req, res) {
 
       const origin = requestOrigin(req);
       // Prefer the full master playlist (all qualities, k=1) over the single
-      // 4K rendition, so playback starts fast and adapts to the connection.
+      // heaviest rendition, so playback starts fast and adapts to the connection.
       const playUrl = data._masterUrl
         ? `${origin}/api/player/play?u=${encodeURIComponent(data._masterUrl)}&r=${encodeURIComponent(CNO_REFERER)}&k=1`
         : `${origin}/api/player/play?u=${encodeURIComponent(m3u8)}&r=${encodeURIComponent(CNO_REFERER)}`;
@@ -1310,13 +1339,20 @@ async function handleCnoResolve(req, res) {
         server: serverId,
       });
     } catch (err) {
-      console.warn(`[api/cno/resolve] server ${serverId} failed:`, err.message);
+      // "Not on this server" (404/410) only means THIS mirror lacks the
+      // title — different mirrors host different libraries, so keep trying;
+      // only report "not available" when every mirror says so.
       if (err.notInLibrary) {
-        return sendJson(res, 200, { ok: false, error: "Title not available on cno.to" });
+        notInLibrary++;
+        continue;
       }
+      console.warn(`[api/cno/resolve] server ${serverId} failed:`, err.message);
     }
   }
 
+  if (attempts > 0 && notInLibrary === attempts) {
+    return sendJson(res, 200, { ok: false, error: "Title not available on cno.to" });
+  }
   return sendJson(res, 200, { ok: false, error: "No stream found on cno.to" });
 }
 
