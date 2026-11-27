@@ -70,6 +70,7 @@ import {
 import { setPlayerGamepadActive } from "../utils/gamepadPlayerState";
 import { useRedirectShield } from "../utils/useRedirectShield";
 import CnoPlayer from "../components/CnoPlayer";
+import DirectPlayer from "../components/DirectPlayer";
 
 const EMBED_FALLBACK_TIMEOUT_MS = 12000;
 // How long to give a server-resolved embed to show real playback (OnVid proof)
@@ -155,7 +156,8 @@ export default function MoviePage({
   // True when the source must be resolved server-side (async sources).
   const isAsync = useMemo(() => sourceIsAsync(playerSource), [playerSource]);
   // Sources that render their own native player component — bypass all iframe/embed logic.
-  const isNativePlayer = playerSource === "cno";
+  const isNativePlayer =
+    playerSource === "cno" || playerSource === "direct";
   // Set when a real OnVid playback read comes back (proves the embed actually
   // started streaming); used to cancel the embed → server failover timer.
   const embeddingProofRef = useRef(false);
@@ -1334,7 +1336,9 @@ Movie not found on this source
                 </button>
               </div>
             )}
-            {playerSource === "cno" ? (
+            {playerSource === "direct" ? (
+              <DirectPlayer progressKey={`movie_${item.id}`} />
+            ) : playerSource === "cno" ? (
               <CnoPlayer
                 type="movie"
                 id={item.id}
