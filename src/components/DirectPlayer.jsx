@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 // the URL's own token just like the original page would.
 
 const KEY = "directStream";
-const isHlsUrl = (u) => /\.m3u8([?#].*)?$/i.test(u) || /\/hls(\/|\?|$)/i.test(u);
+const isDirectFile = (u) => /\.(mp4|webm|mkv|mov|m4v)([?#].*)?$/i.test(u);
 
 function loadLast(progressKey) {
   try {
@@ -47,7 +47,7 @@ export default function DirectPlayer({ progressKey }) {
     // iframe resolves this against its own origin.
     let play = `/api/player/play?u=${encodeURIComponent(raw)}`;
     if (ref) play += `&r=${encodeURIComponent(ref)}`;
-    if (!isHlsUrl(raw)) play += "&m=1";
+    if (isDirectFile(raw)) play += "&m=1";
     return `/api/player?u=${encodeURIComponent(play)}`;
   }, [url, referer]);
 

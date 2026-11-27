@@ -85,6 +85,7 @@ import { setPlayerGamepadActive } from "../utils/gamepadPlayerState";
 import { useRedirectShield } from "../utils/useRedirectShield";
 import CnoPlayer from "../components/CnoPlayer";
 import DirectPlayer from "../components/DirectPlayer";
+import HarvestPlayer from "../components/HarvestPlayer";
 
 // ── Partial-circle progress icon (cached per pct tier) ───────────────────────
 // Uses a single SVG arc. Three instances (25/50/75)
@@ -428,7 +429,9 @@ export default function TVPage({
   // Derived from playerSource, computed once per render instead of 5-6× inline
   const isAsync = useMemo(() => sourceIsAsync(playerSource), [playerSource]);
   const isNativePlayer =
-    playerSource === "cno" || playerSource === "direct";
+    playerSource === "cno" ||
+    playerSource === "direct" ||
+    playerSource === "harvest";
   const supportsProgress = useMemo(
     () => sourceSupportsProgress(playerSource),
     [playerSource],
@@ -2459,7 +2462,9 @@ Episode not found on this source
                     </div>
                   </div>
                 )}
-                {playerSource === "direct" ? (
+                {playerSource === "harvest" ? (
+                  <HarvestPlayer />
+                ) : playerSource === "direct" ? (
                   <DirectPlayer
                     progressKey={`tv_${item.id}_s${selectedSeason}_e${selectedEp?.episode_number}`}
                   />

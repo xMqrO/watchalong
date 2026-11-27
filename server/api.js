@@ -1304,6 +1304,53 @@ async function handleSubtitles(req, res) {
   }
 }
 
+// ── /api/harvest — live server list from a Movie Debugger harvest ──────────
+// The debugger's servers-all.json (streams + referers, tokens expire in
+// minutes) is read straight off disk so a fresh harvest shows up in the app
+// without any code change. Path: HARVEST_FILE env → config.json harvestFile →
+// the debugger's default location. Missing file is not an error — the UI
+// offers the paste box instead.
+const DEFAULT_HARVEST_FILE =
+  "C:\\Users\\Mohamed\\Desktop\\movie debuger\\servers-all.json";
+
+async function handleHarvest(req, res) {
+  if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed" });
+  const file =
+    process.env.HARVEST_FILE || CONFIG.harvestFile || DEFAULT_HARVEST_FILE;
+  try {
+    const raw = readFileSync(file, "utf8");
+    const parsed = JSON.parse(raw);
+    const results = Array.isArray(parsed?.results) ? parsed.results : [];
+    const servers = results
+      .filter((r) => r && typeof r.stream === "string" && /^https?:\/\//i.test(r.stream))
+      .map((r) => ({
+        server: String(r.server || "Unknown"),
+        stream: r.stream,
+        referer: r.referer || "",
+        kind: r.kind || (isHlsUrl(r.stream) ? "hls" : "file"),
+        fourk: r.fourk || null,
+        resolutions: Array.isArray(r.resolutions) ? r.resolutions : [],
+      }));
+    return sendJson(res, 200, {
+      ok: true,
+      file,
+      harvestedAt: parsed?.harvestedAt || null,
+      site: parsed?.site || null,
+      servers,
+    });
+  } catch (err) {
+    const missing = err && err.code === "ENOENT";
+    return sendJson(res, 200, {
+      ok: false,
+      file,
+      error: missing
+        ? "No harvest file found — run the Movie Debugger and save a harvest."
+        : `Harvest unreadable: ${err.message}`,
+      servers: [],
+    });
+  }
+}
+
 async function handleCnoResolve(req, res) {
   if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed" });
   const q = new URL(req.url, "http://local").searchParams;
@@ -1430,6 +1477,11 @@ export async function handleApiRequest(req, res) {
 
     if (url.startsWith("/api/stream")) {
       await handleStream(req, res, url);
+      return true;
+    }
+
+    if (url.startsWith("/api/harvest")) {
+      await handleHarvest(req, res);
       return true;
     }
 
