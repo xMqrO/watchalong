@@ -1,16 +1,16 @@
 {
-  "projectId": "prj_O56JEowupzrjDulMkEkumWtq7TFy",
-  "orgId": "team_I7Ll19JVsf12r8pA1tb1FlAO",
-  "projectName": "watchalong",
-  "settings": {
-    "createdAt": 1789212067023,
-    "framework": "vite",
-    "devCommand": null,
-    "installCommand": null,
-    "buildCommand": "npm run build && node scripts/prepare-vercel.mjs",
-    "outputDirectory": "dist",
-    "rootDirectory": null,
-    "directoryListing": false,
-    "nodeVersion": "24.x"
-  }
+    "settings":  {
+                     "framework":  "vite",
+                     "rootDirectory":  null,
+                     "createdAt":  1789212067023,
+                     "buildCommand":  "npm run build \u0026\u0026 node scripts/prepare-vercel.mjs",
+                     "installCommand":  null,
+                     "outputDirectory":  "dist",
+                     "nodeVersion":  "24.x",
+                     "devCommand":  null,
+                     "directoryListing":  false
+                 },
+    "projectName":  "watchalong",
+    "orgId":  "team_ebzF5Mm3zWoIUQ47XFLHZQQn",
+    "projectId":  "prj_2B6qixr3uBuRD1vBkJrfs9Y9QggH"
 }
