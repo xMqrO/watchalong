@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 // Server-resolved provider player: POSTs /api/player/resolve and plays the URL
 // the server hands back (already proxied + ad-stripped). Used by sources whose
 // stream is retrieved server-side rather than embedded.
-export default function ResolvedPlayer({ provider, type, id, season, episode, title }) {
+export default function ResolvedPlayer({ provider, type, id, season, episode, title, onLoaded }) {
   const [state, setState] = useState({ status: "resolving" });
 
   useEffect(() => {
@@ -36,6 +36,7 @@ export default function ResolvedPlayer({ provider, type, id, season, episode, ti
     return (
       <iframe
         title={`${provider} player`}
+        onLoad={onLoaded}
         src={state.url}
         allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
         allowFullScreen

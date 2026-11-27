@@ -15,7 +15,7 @@ const tagFor = (s) => {
   return s.kind === "master" ? "master" : "1080p";
 };
 
-export default function HarvestPlayer({ server = null }) {
+export default function HarvestPlayer({ server = null, onLoaded }) {
   const [state, setState] = useState({ loading: true, error: null, servers: [], meta: null });
   const [active, setActive] = useState(null);
 
@@ -67,6 +67,7 @@ export default function HarvestPlayer({ server = null }) {
         <iframe
           title={`Harvest player — ${active.server}`}
           src={iframeSrc}
+          onLoad={onLoaded}
           allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
           allowFullScreen
           style={{ width: "100%", height: "100%", border: 0, display: "block" }}

@@ -17,7 +17,7 @@ function loadLast(progressKey) {
   }
 }
 
-export default function DirectPlayer({ progressKey }) {
+export default function DirectPlayer({ progressKey, onLoaded }) {
   const last = useMemo(() => loadLast(progressKey), [progressKey]);
   const [url, setUrl] = useState(last?.url || "");
   const [referer, setReferer] = useState(last?.referer || "");
@@ -56,6 +56,7 @@ export default function DirectPlayer({ progressKey }) {
       <div style={{ position: "absolute", inset: 0, background: "#000" }}>
         <iframe
           title="Direct stream player"
+          onLoad={onLoaded}
           src={iframeSrc}
           allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
           allowFullScreen

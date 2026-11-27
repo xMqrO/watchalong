@@ -2467,6 +2467,7 @@ Episode not found on this source
                 {playerSource.startsWith("vidrock") ? (
                   <ResolvedPlayer
                     provider={playerSource}
+                onLoaded={() => setWebviewLoading(false)}
                     type="tv"
                     id={item.id}
                     season={selectedSeason}
@@ -2474,10 +2475,18 @@ Episode not found on this source
                     title={title}
                   />
                 ) : playerSource.startsWith("harvest") ? (
-                  <HarvestPlayer server={playerSource.startsWith("harvest-") ? playerSource.slice(8) : null} />
+                  <HarvestPlayer
+                    server={
+                      playerSource.startsWith("harvest-")
+                        ? playerSource.slice(8)
+                        : null
+                    }
+                    onLoaded={() => setWebviewLoading(false)}
+                  />
                 ) : playerSource === "direct" ? (
                   <DirectPlayer
                     progressKey={`tv_${item.id}_s${selectedSeason}_e${selectedEp?.episode_number}`}
+                    onLoaded={() => setWebviewLoading(false)}
                   />
                 ) : playerSource === "cno" ? (
                   <CnoPlayer
