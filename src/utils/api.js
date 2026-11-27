@@ -1,4 +1,4 @@
-const IMG_BASE = "https://image.tmdb.org/t/p";
+﻿const IMG_BASE = "https://image.tmdb.org/t/p";
 
 // ── TMDB metadata language ────────────────────────────────────────────────────
 // Read lazily from localStorage so it always reflects the current setting.
@@ -183,11 +183,13 @@ const HARVEST_SOURCES = [
 // a re-harvest can add new ones. Calling this at boot appends any unknown name
 // from the live harvest file as its own source, so the menu always covers the
 // whole file without a rebuild.
-export function registerHarvestSources(names = []) {
+export function registerHarvestSources(servers = []) {
   const slugOf = (n) =>
     String(n || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/4k$/, "");
   const ids = new Set(PLAYER_SOURCES.map((s) => s.id));
-  for (const raw of names) {
+  for (const item of servers) {
+    const raw = typeof item === "string" ? item : item?.server;
+    const fourk = typeof item === "object" ? item?.fourk : null;
     const slug = slugOf(raw);
     if (!slug) continue;
     const id = `harvest-${slug}`;
@@ -195,8 +197,8 @@ export function registerHarvestSources(names = []) {
     ids.add(id);
     PLAYER_SOURCES.push({
       id,
-      label: String(raw),
-      tag: "Harvest",
+      label: String(raw).replace(/\s*4K$/i, ""),
+      tag: fourk ? "4K" : null,
       note: "Debugger harvest — re-hunt and refresh when its token dies",
       supportsProgress: false,
       async: false,
@@ -500,7 +502,9 @@ params: {},
     tvUrl: (id, season, ep) =>
       `https://vidsrc.pm/embed/tv/${id}/${season}/${ep}`,
   },
-  ...VIDROCK_SOURCES,  ...HARVEST_SOURCES,  {
+  ...VIDROCK_SOURCES,
+  ...HARVEST_SOURCES,
+  {
     id: "direct",
     label: "Direct Stream",
     tag: "Paste URL",

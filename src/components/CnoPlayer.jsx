@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MediaPlayer, MediaProvider, Poster, SeekButton, isHLSProvider, useMediaState } from "@vidstack/react";
 import { DefaultVideoLayout, defaultLayoutIcons } from "@vidstack/react/player/layouts/default";
 import "@vidstack/react/player/styles/default/theme.css";
@@ -91,6 +91,7 @@ export default function CnoPlayer({
   onTimeUpdate,
   onLoaded,
   onDownload,
+  directPlayUrl = null,
 }) {
   const playerRef = useRef(null);
   const [status, setStatus] = useState("resolving");
@@ -214,6 +215,16 @@ export default function CnoPlayer({
 
     let mounted = true;
 
+    // Harvest servers and vidrock agents already hand us a play URL — skip
+    // the cno.to lookup and play it straight away in this player.
+    if (directPlayUrl) {
+      setPlayUrl(directPlayUrl);
+      setStatus("loading");
+      return () => {
+        mounted = false;
+      };
+    }
+
     async function resolve() {
       const qs = new URLSearchParams({ type, id: String(id) });
       if (type === "tv") {
@@ -247,7 +258,7 @@ export default function CnoPlayer({
     resolve();
 
     return () => { mounted = false; };
-  }, [type, id, season, episode, progressKey]);
+  }, [type, id, season, episode, progressKey, directPlayUrl]);
 
   // Keep the controls bar up while a menu is open
   useEffect(() => {

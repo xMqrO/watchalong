@@ -1,4 +1,4 @@
-import {
+﻿import {
   useState,
   useEffect,
   useLayoutEffect,
@@ -85,8 +85,7 @@ import { setPlayerGamepadActive } from "../utils/gamepadPlayerState";
 import { useRedirectShield } from "../utils/useRedirectShield";
 import CnoPlayer from "../components/CnoPlayer";
 import DirectPlayer from "../components/DirectPlayer";
-import HarvestPlayer from "../components/HarvestPlayer";
-import ResolvedPlayer from "../components/ResolvedPlayer";
+import NativeServerPlayer from "../components/NativeServerPlayer";
 
 // ── Partial-circle progress icon (cached per pct tier) ───────────────────────
 // Uses a single SVG arc. Three instances (25/50/75)
@@ -2464,24 +2463,37 @@ Episode not found on this source
                     </div>
                   </div>
                 )}
-                {playerSource.startsWith("vidrock") ? (
-                  <ResolvedPlayer
-                    provider={playerSource}
-                onLoaded={() => setWebviewLoading(false)}
+                {playerSource.startsWith("vidrock") ||
+                playerSource.startsWith("harvest") ? (
+                  <NativeServerPlayer
+                    source={playerSource}
                     type="tv"
                     id={item.id}
+                    tmdbId={item.id}
+                    title={
+                      selectedEp
+                        ? `${title} · S${selectedSeason}E${selectedEp.episode_number}`
+                        : title
+                    }
+                    poster={d.backdrop_path ? imgUrl(d.backdrop_path, "w1280") : undefined}
                     season={selectedSeason}
                     episode={selectedEp?.episode_number}
-                    title={title}
-                  />
-                ) : playerSource.startsWith("harvest") ? (
-                  <HarvestPlayer
-                    server={
-                      playerSource.startsWith("harvest-")
-                        ? playerSource.slice(8)
-                        : null
-                    }
+                    progressKey={`tv_${item.id}_s${selectedSeason}_e${selectedEp?.episode_number}`}
+                    onTimeUpdate={({ currentTime, duration }) => {
+                      if (!(duration > 0) || !currentProgressKey) return;
+                      lastKnownTimeRef.current = currentTime;
+                      durationRef.current = duration;
+                      const now = Date.now();
+                      if (now - cnoLastSaveRef.current < 2000) return;
+                      cnoLastSaveRef.current = now;
+                      saveProgressRef.current(
+                        currentProgressKey,
+                        Math.min(100, Math.floor((currentTime / duration) * 100)),
+                      );
+                      storage.set("dlTime_" + currentProgressKey, Math.floor(currentTime));
+                    }}
                     onLoaded={() => setWebviewLoading(false)}
+                    onDownload={() => setShowDownload(true)}
                   />
                 ) : playerSource === "direct" ? (
                   <DirectPlayer

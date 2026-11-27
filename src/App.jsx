@@ -79,7 +79,7 @@ export default function App() {
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d?.servers) && d.servers.length) {
-          registerHarvestSources(d.servers.map((s) => s.server));
+          registerHarvestSources(d.servers);
         }
       })
       .catch(() => {});
