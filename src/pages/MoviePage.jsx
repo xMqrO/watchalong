@@ -72,6 +72,7 @@ import { useRedirectShield } from "../utils/useRedirectShield";
 import CnoPlayer from "../components/CnoPlayer";
 import DirectPlayer from "../components/DirectPlayer";
 import HarvestPlayer from "../components/HarvestPlayer";
+import ResolvedPlayer from "../components/ResolvedPlayer";
 
 const EMBED_FALLBACK_TIMEOUT_MS = 12000;
 // How long to give a server-resolved embed to show real playback (OnVid proof)
@@ -160,7 +161,8 @@ export default function MoviePage({
   const isNativePlayer =
     playerSource === "cno" ||
     playerSource === "direct" ||
-    playerSource === "harvest";
+    playerSource === "harvest" ||
+    playerSource === "vidrock";
   // Set when a real OnVid playback read comes back (proves the embed actually
   // started streaming); used to cancel the embed → server failover timer.
   const embeddingProofRef = useRef(false);
@@ -1339,7 +1341,14 @@ Movie not found on this source
                 </button>
               </div>
             )}
-            {playerSource === "harvest" ? (
+            {playerSource === "vidrock" ? (
+              <ResolvedPlayer
+                provider="vidrock"
+                type="movie"
+                id={item.id}
+                title={title}
+              />
+            ) : playerSource === "harvest" ? (
               <HarvestPlayer />
             ) : playerSource === "direct" ? (
               <DirectPlayer progressKey={`movie_${item.id}`} />

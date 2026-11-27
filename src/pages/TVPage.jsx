@@ -86,6 +86,7 @@ import { useRedirectShield } from "../utils/useRedirectShield";
 import CnoPlayer from "../components/CnoPlayer";
 import DirectPlayer from "../components/DirectPlayer";
 import HarvestPlayer from "../components/HarvestPlayer";
+import ResolvedPlayer from "../components/ResolvedPlayer";
 
 // ── Partial-circle progress icon (cached per pct tier) ───────────────────────
 // Uses a single SVG arc. Three instances (25/50/75)
@@ -431,7 +432,8 @@ export default function TVPage({
   const isNativePlayer =
     playerSource === "cno" ||
     playerSource === "direct" ||
-    playerSource === "harvest";
+    playerSource === "harvest" ||
+    playerSource === "vidrock";
   const supportsProgress = useMemo(
     () => sourceSupportsProgress(playerSource),
     [playerSource],
@@ -2462,7 +2464,16 @@ Episode not found on this source
                     </div>
                   </div>
                 )}
-                {playerSource === "harvest" ? (
+                {playerSource === "vidrock" ? (
+                  <ResolvedPlayer
+                    provider="vidrock"
+                    type="tv"
+                    id={item.id}
+                    season={selectedSeason}
+                    episode={selectedEp?.episode_number}
+                    title={title}
+                  />
+                ) : playerSource === "harvest" ? (
                   <HarvestPlayer />
                 ) : playerSource === "direct" ? (
                   <DirectPlayer

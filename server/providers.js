@@ -14,6 +14,8 @@
 //   { ok:false, error }
 // The frontend auto-fails over to the next source when ok:false.
 
+import { createDecipheriv } from "node:crypto";
+
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36";
 const FETCH_TIMEOUT_MS = 15000;
@@ -209,6 +211,89 @@ async function resolveVideasyPack({ server, origin }, { type, id, title, year, i
   return { url: src.url, referer: `${origin}/`, kind: "hls" };
 }
 
+// ── Vidrock (https://vidrock.net) ───────────────────────────────────────────
+// GET /api/{movie|tv}/{tmdb}[/s/e] returns one entry per agent (Nova, Atlas,
+// Astra, …) with the stream URL encrypted as base64url AES-256-GCM: first 12
+// bytes are the IV, the rest is ciphertext+tag, and the key is a static hex
+// string baked into their site bundle. Decrypt, then play the first agent that
+// actually answers. No session tokens, so unlike the harvest it stays valid.
+const VIDROCK_API = "https://vidrock.net/api";
+const VIDROCK_REFERER = "https://vidrock.net/";
+const VIDROCK_KEY_HEX =
+  "7f3e9c2a8b5d1f4e6a9c3b7d2e5f8a1c4b6d9e2f5a8c1b4d7e9f2a5c8b1d4e7f";
+// Agent order = their own default picker order; English-speaking ones first.
+const VIDROCK_AGENTS = [
+  "Nova", "Atlas", "Astra", "Orion", "Luna", "Lyra", "Elara",
+  "Vega", "Aether", "Solara", "Altair", "Cyra", "Seren", "Aeris", "Vela",
+];
+
+async function vidrockDecrypt(blob) {
+  let b64 = String(blob).replace(/-/g, "+").replace(/_/g, "/");
+  const pad = b64.length % 4;
+  if (pad === 2) b64 += "==";
+  else if (pad === 3) b64 += "=";
+  const raw = Buffer.from(b64, "base64");
+  if (raw.length < 28) throw new Error("vidrock ciphertext too short");
+  const iv = raw.subarray(0, 12);
+  const body = raw.subarray(12);
+  const tag = body.subarray(body.length - 16);
+  const ct = body.subarray(0, body.length - 16);
+  const d = createDecipheriv("aes-256-gcm", Buffer.from(VIDROCK_KEY_HEX, "hex"), iv);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(ct), d.final()]).toString("utf8");
+}
+
+async function resolveVidrockPack(type, id, season, episode, agent) {
+  const kind = type === "tv" ? "tv" : "movie";
+  const path =
+    kind === "tv"
+      ? `tv/${encodeURIComponent(String(id))}/${season}/${episode}`
+      : `movie/${encodeURIComponent(String(id))}`;
+  const r = await probeFetch(`${VIDROCK_API}/${path}`, {
+    Referer: VIDROCK_REFERER,
+    Origin: "https://vidrock.net",
+  });
+  if (!r.ok || !r.text) return null;
+  let json;
+  try {
+    json = JSON.parse(r.text);
+  } catch {
+    return null;
+  }
+  if (!json || typeof json !== "object") return null;
+
+  const names = agent
+    ? [agent]
+    : [
+        ...VIDROCK_AGENTS.filter((n) => json[n]),
+        ...Object.keys(json).filter((n) => !VIDROCK_AGENTS.includes(n)),
+      ];
+
+  for (const name of names) {
+    const entry = json[name];
+    if (!entry || typeof entry.url !== "string") continue;
+    let url;
+    try {
+      url = await vidrockDecrypt(entry.url);
+    } catch {
+      continue;
+    }
+    if (!/^https?:\/\//i.test(url)) continue;
+    const alive = await probeMedia(url, {
+      referer: VIDROCK_REFERER,
+      origin: "https://vidrock.net",
+    });
+    if (!alive) continue;
+    return {
+      url,
+      referer: VIDROCK_REFERER,
+      kind: /\.m3u8([?#].*)?$/i.test(url) ? "hls" : "mp4",
+      agent: name,
+    };
+  }
+  return null;
+}
+
 // ── VidFast (https://vidfast.vc) ─────────────────────────────────────────────
 // Page route (Next.js app; the "en"/"token" value lives in its RSC payload) →
 // enc-vidfast → POST servers list → per-server stream URL (encrypted) →
@@ -296,6 +381,7 @@ async function encPostRaw(url, headers = {}) {
 }
 
 export const PROVIDER_DEFS = {
+  vidrock: { label: "Vidrock", clean: true },
   vidsrc: { label: "VidSrc", clean: true },
   videasy: { label: "Videasy", clean: true },
   vidlink: { label: "VidLink", clean: true },
@@ -340,7 +426,7 @@ export async function resolveProviderStream({
   year,
   imdbId,
 }) {
-  const def = PROVIDER_DEFS[provider];
+  const def = PROVIDER_DEFS[provider] || (provider.startsWith("vidrock-") ? PROVIDER_DEFS.vidrock : null);
   if (!def) return { ok: false, error: "Unknown provider" };
   const base = { type, id, season, episode, title, year, imdbId };
   try {
@@ -358,6 +444,16 @@ export async function resolveProviderStream({
       out = await resolveVideasyMirror(base);
     } else if (provider === "vidfast") {
       out = await resolveVidFastPack(type, id, season, episode);
+    } else if (provider === "vidrock" || provider.startsWith("vidrock-")) {
+      // vidrock-<agent> pins one agent (e.g. vidrock-nova); plain "vidrock"
+      // walks the agent list and returns the first that answers.
+      const suffix = provider.startsWith("vidrock-")
+        ? provider.slice("vidrock-".length)
+        : null;
+      const agent = suffix
+        ? suffix.charAt(0).toUpperCase() + suffix.slice(1).toLowerCase()
+        : null;
+      out = await resolveVidrockPack(type, id, season, episode, agent);
     }
     return normalize(provider, out);
   } catch (err) {
