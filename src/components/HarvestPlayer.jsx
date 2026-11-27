@@ -15,25 +15,39 @@ const tagFor = (s) => {
   return s.kind === "master" ? "master" : "1080p";
 };
 
-export default function HarvestPlayer() {
+export default function HarvestPlayer({ server = null }) {
   const [state, setState] = useState({ loading: true, error: null, servers: [], meta: null });
   const [active, setActive] = useState(null);
+
+  // Slug → headline match: "kayo" finds "KAY/O", "sage" finds "Sage 4K".
+  const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
   const load = useCallback(async () => {
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
       const res = await fetch("/api/harvest");
       const data = await res.json();
+      const servers = Array.isArray(data.servers) ? data.servers : [];
       setState({
         loading: false,
         error: data.ok ? null : data.error || "Harvest unavailable",
-        servers: Array.isArray(data.servers) ? data.servers : [],
+        servers,
         meta: { site: data.site, harvestedAt: data.harvestedAt, file: data.file },
       });
+      if (server) {
+        const want = norm(server);
+        const hit = servers.find((s) => norm(s.server).startsWith(want));
+        if (hit) setActive(hit);
+        else
+          setState((s) => ({
+            ...s,
+            error: `"${server}" is not in the current harvest — re-hunt in the Movie Debugger.`,
+          }));
+      }
     } catch (err) {
       setState({ loading: false, error: String(err.message || err), servers: [], meta: null });
     }
-  }, []);
+  }, [server]);
 
   useEffect(() => {
     load();

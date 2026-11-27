@@ -145,6 +145,71 @@ export const tmdbFetch = async (path, apiKey) => {
 // the same source ALSO has a validated server-side resolver (/api/player/resolve)
 // used as an automatic fallback when the embed fails — e.g. a WAF/rate-limit
 // that only blocks server IPs, or a flaky embed host.
+// Movie Debugger servers: every entry in the last servers-all.json harvest is
+// its own source, resolved live from the file by /api/harvest at play time.
+// Slugs match the harvest's server names (Sage 4K → harvest-sage, …).
+const HARVEST_SOURCES = [
+  ["sage", "Sage", "4K"],
+  ["killjoy", "Killjoy", "4K"],
+  ["viper", "Viper", "4K"],
+  ["sova", "Sova", "1080p"],
+  ["raze", "Raze", "1080p"],
+  ["harbor", "Harbor", "1080p"],
+  ["vyse", "Vyse", "1080p"],
+  ["phoenix", "Phoenix", "4K"],
+  ["fade", "Fade", "720p"],
+  ["kayo", "KAY/O", "720p"],
+  ["astra", "Astra", "4K"],
+  ["chamber", "Chamber", "4K"],
+  ["vidora", "Vidora", "4K"],
+  ["theia", "Theia", "4K"],
+  ["aphrodite", "Aphrodite", "4K"],
+].map(([slug, label, tag]) => ({
+  id: `harvest-${slug}`,
+  label,
+  tag,
+  note: "Debugger harvest — re-hunt and refresh when its token dies",
+  supportsProgress: false,
+  async: false,
+  serverResolved: false,
+  colorParam: null,
+  langParam: null,
+  params: {},
+  movieUrl: () => "https://harvest.invalid/",
+  tvUrl: () => "https://harvest.invalid/",
+}));
+
+// Menu entries for harvest servers are static (one per known server name), but
+// a re-harvest can add new ones. Calling this at boot appends any unknown name
+// from the live harvest file as its own source, so the menu always covers the
+// whole file without a rebuild.
+export function registerHarvestSources(names = []) {
+  const slugOf = (n) =>
+    String(n || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/4k$/, "");
+  const ids = new Set(PLAYER_SOURCES.map((s) => s.id));
+  for (const raw of names) {
+    const slug = slugOf(raw);
+    if (!slug) continue;
+    const id = `harvest-${slug}`;
+    if (ids.has(id)) continue;
+    ids.add(id);
+    PLAYER_SOURCES.push({
+      id,
+      label: String(raw),
+      tag: "Harvest",
+      note: "Debugger harvest — re-hunt and refresh when its token dies",
+      supportsProgress: false,
+      async: false,
+      serverResolved: false,
+      colorParam: null,
+      langParam: null,
+      params: {},
+      movieUrl: () => "https://harvest.invalid/",
+      tvUrl: () => "https://harvest.invalid/",
+    });
+  }
+}
+
 // Vidrock ships 15 independent servers. Each one gets its own menu entry so a
 // server is picked directly (ids: vidrock-<agent>) instead of auto-picking.
 const VIDROCK_SOURCES = [
@@ -435,22 +500,7 @@ params: {},
     tvUrl: (id, season, ep) =>
       `https://vidsrc.pm/embed/tv/${id}/${season}/${ep}`,
   },
-  ...VIDROCK_SOURCES,
-  {
-    id: "harvest",
-    label: "Debugger",
-    tag: "Harvest",
-    note: "Servers from the last Movie Debugger save — re-hunt and refresh when tokens die",
-    supportsProgress: false,
-    async: false,
-    serverResolved: false,
-    colorParam: null,
-    langParam: null,
-    params: {},
-    movieUrl: () => "https://harvest.invalid/",
-    tvUrl: () => "https://harvest.invalid/",
-  },
-  {
+  ...VIDROCK_SOURCES,  ...HARVEST_SOURCES,  {
     id: "direct",
     label: "Direct Stream",
     tag: "Paste URL",

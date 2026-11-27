@@ -27,6 +27,7 @@ import {
   setApiErrorHandlers,
   imgUrl,
   getEffectiveTmdbLanguage,
+  registerHarvestSources,
 } from "./utils/api";
 import { clearAppCaches } from "./utils/storage";
 import {
@@ -71,6 +72,19 @@ function NotFoundPage({ onBack }) {
 }
 
 export default function App() {
+  // Pull the live harvest so any server added by a re-harvest becomes its own
+  // source in the menu without a rebuild.
+  useEffect(() => {
+    fetch("/api/harvest")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.servers) && d.servers.length) {
+          registerHarvestSources(d.servers.map((s) => s.server));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   // Backend-owned API credential; kept only to gate UI sections on load.
   const [apiKey, setApiKey] = useState(null);
   const [apiKeyLoaded, setApiKeyLoaded] = useState(false);

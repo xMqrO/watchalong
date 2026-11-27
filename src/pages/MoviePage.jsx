@@ -161,7 +161,7 @@ export default function MoviePage({
   const isNativePlayer =
     playerSource === "cno" ||
     playerSource === "direct" ||
-    playerSource === "harvest" ||
+    playerSource.startsWith("harvest") ||
     playerSource.startsWith("vidrock");
   // Set when a real OnVid playback read comes back (proves the embed actually
   // started streaming); used to cancel the embed → server failover timer.
@@ -1348,8 +1348,8 @@ Movie not found on this source
                 id={item.id}
                 title={title}
               />
-            ) : playerSource === "harvest" ? (
-              <HarvestPlayer />
+            ) : playerSource.startsWith("harvest") ? (
+              <HarvestPlayer server={playerSource.startsWith("harvest-") ? playerSource.slice(8) : null} />
             ) : playerSource === "direct" ? (
               <DirectPlayer progressKey={`movie_${item.id}`} />
             ) : playerSource === "cno" ? (

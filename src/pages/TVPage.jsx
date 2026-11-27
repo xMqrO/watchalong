@@ -432,7 +432,7 @@ export default function TVPage({
   const isNativePlayer =
     playerSource === "cno" ||
     playerSource === "direct" ||
-    playerSource === "harvest" ||
+    playerSource.startsWith("harvest") ||
     playerSource.startsWith("vidrock");
   const supportsProgress = useMemo(
     () => sourceSupportsProgress(playerSource),
@@ -2473,8 +2473,8 @@ Episode not found on this source
                     episode={selectedEp?.episode_number}
                     title={title}
                   />
-                ) : playerSource === "harvest" ? (
-                  <HarvestPlayer />
+                ) : playerSource.startsWith("harvest") ? (
+                  <HarvestPlayer server={playerSource.startsWith("harvest-") ? playerSource.slice(8) : null} />
                 ) : playerSource === "direct" ? (
                   <DirectPlayer
                     progressKey={`tv_${item.id}_s${selectedSeason}_e${selectedEp?.episode_number}`}
