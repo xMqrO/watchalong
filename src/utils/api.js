@@ -145,6 +145,39 @@ export const tmdbFetch = async (path, apiKey) => {
 // the same source ALSO has a validated server-side resolver (/api/player/resolve)
 // used as an automatic fallback when the embed fails — e.g. a WAF/rate-limit
 // that only blocks server IPs, or a flaky embed host.
+// Vidrock ships 15 independent servers. Each one gets its own menu entry so a
+// server is picked directly (ids: vidrock-<agent>) instead of auto-picking.
+const VIDROCK_SOURCES = [
+  ["nova", "Nova"],
+  ["atlas", "Atlas"],
+  ["astra", "Astra"],
+  ["orion", "Orion"],
+  ["luna", "Luna"],
+  ["lyra", "Lyra"],
+  ["elara", "Elara"],
+  ["vega", "Vega"],
+  ["aether", "Aether"],
+  ["solara", "Solara"],
+  ["altair", "Altair"],
+  ["cyra", "Cyra"],
+  ["seren", "Seren"],
+  ["aeris", "Aeris"],
+  ["vela", "Vela"],
+].map(([slug, label]) => ({
+  id: `vidrock-${slug}`,
+  label,
+  tag: "Vidrock",
+  note: null,
+  supportsProgress: false,
+  async: false,
+  serverResolved: true,
+  colorParam: null,
+  langParam: null,
+  params: {},
+  movieUrl: () => "https://vidrock.net/",
+  tvUrl: () => "https://vidrock.net/",
+}));
+
 const ALL_PLAYER_SOURCES = [
   {
     id: "vidfast",
@@ -402,20 +435,7 @@ params: {},
     tvUrl: (id, season, ep) =>
       `https://vidsrc.pm/embed/tv/${id}/${season}/${ep}`,
   },
-  {
-    id: "vidrock",
-    label: "Vidrock",
-    tag: "15 servers",
-    note: "Nova · Atlas · Astra · Orion · Luna… resolved server-side, plays in-app",
-    supportsProgress: false,
-    async: false,
-    serverResolved: true,
-    colorParam: null,
-    langParam: null,
-    params: {},
-    movieUrl: () => "https://vidrock.net/",
-    tvUrl: () => "https://vidrock.net/",
-  },
+  ...VIDROCK_SOURCES,
   {
     id: "harvest",
     label: "Debugger",

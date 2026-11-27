@@ -433,7 +433,7 @@ export default function TVPage({
     playerSource === "cno" ||
     playerSource === "direct" ||
     playerSource === "harvest" ||
-    playerSource === "vidrock";
+    playerSource.startsWith("vidrock");
   const supportsProgress = useMemo(
     () => sourceSupportsProgress(playerSource),
     [playerSource],
@@ -2464,9 +2464,9 @@ Episode not found on this source
                     </div>
                   </div>
                 )}
-                {playerSource === "vidrock" ? (
+                {playerSource.startsWith("vidrock") ? (
                   <ResolvedPlayer
-                    provider="vidrock"
+                    provider={playerSource}
                     type="tv"
                     id={item.id}
                     season={selectedSeason}

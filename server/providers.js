@@ -211,6 +211,23 @@ async function resolveVideasyPack({ server, origin }, { type, id, title, year, i
   return { url: src.url, referer: `${origin}/`, kind: "hls" };
 }
 
+// HLS liveness: some CDNs (vercetti.org) reject Range requests on playlists,
+// so ask for the body normally and require it to look like a manifest.
+async function probePlaylist(url, headers = {}) {
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": UA, Accept: "*/*", ...headers },
+      redirect: "follow",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) return false;
+    const text = await res.text();
+    return /#EXTM3U/i.test(text.slice(0, 512));
+  } catch {
+    return false;
+  }
+}
+
 // ── Vidrock (https://vidrock.net) ───────────────────────────────────────────
 // GET /api/{movie|tv}/{tmdb}[/s/e] returns one entry per agent (Nova, Atlas,
 // Astra, …) with the stream URL encrypted as base64url AES-256-GCM: first 12
@@ -279,15 +296,15 @@ async function resolveVidrockPack(type, id, season, episode, agent) {
       continue;
     }
     if (!/^https?:\/\//i.test(url)) continue;
-    const alive = await probeMedia(url, {
-      referer: VIDROCK_REFERER,
-      origin: "https://vidrock.net",
-    });
+    const isHls = /\.m3u8([?#].*)?$/i.test(url);
+    const alive = isHls
+      ? await probePlaylist(url, { Referer: VIDROCK_REFERER, Origin: "https://vidrock.net" })
+      : await probeMedia(url, { referer: VIDROCK_REFERER, origin: "https://vidrock.net" });
     if (!alive) continue;
     return {
       url,
       referer: VIDROCK_REFERER,
-      kind: /\.m3u8([?#].*)?$/i.test(url) ? "hls" : "mp4",
+      kind: isHls ? "hls" : "mp4",
       agent: name,
     };
   }

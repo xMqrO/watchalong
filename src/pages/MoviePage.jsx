@@ -162,7 +162,7 @@ export default function MoviePage({
     playerSource === "cno" ||
     playerSource === "direct" ||
     playerSource === "harvest" ||
-    playerSource === "vidrock";
+    playerSource.startsWith("vidrock");
   // Set when a real OnVid playback read comes back (proves the embed actually
   // started streaming); used to cancel the embed → server failover timer.
   const embeddingProofRef = useRef(false);
@@ -1341,9 +1341,9 @@ Movie not found on this source
                 </button>
               </div>
             )}
-            {playerSource === "vidrock" ? (
+            {playerSource.startsWith("vidrock") ? (
               <ResolvedPlayer
-                provider="vidrock"
+                provider={playerSource}
                 type="movie"
                 id={item.id}
                 title={title}

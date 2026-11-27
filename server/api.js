@@ -516,7 +516,9 @@ async function handlePlayerResolve(req, res) {
   const provider = String(body.provider || "");
   const type = String(body.type || "") === "tv" ? "tv" : "movie";
   const id = String(body.id || "").trim();
-  if (!PROVIDER_DEFS[provider] || !id || !/^[0-9a-zA-Z-]+$/.test(id)) {
+  // vidrock-<agent> pins one of the Vidrock servers instead of auto-picking.
+  const known = PROVIDER_DEFS[provider] || provider.startsWith("vidrock-");
+  if (!known || !id || !/^[0-9a-zA-Z-]+$/.test(id)) {
     return sendJson(res, 200, { ok: false, error: "Invalid request" });
   }
   if (type === "tv" && (!Number(body.season) || !Number(body.episode))) {
