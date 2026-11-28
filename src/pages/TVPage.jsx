@@ -432,7 +432,7 @@ export default function TVPage({
     playerSource === "cno" ||
     playerSource === "direct" ||
     playerSource.startsWith("harvest") ||
-    playerSource.startsWith("vidrock");
+    playerSource.startsWith("vidrock") || playerSource === "vidora";
   const supportsProgress = useMemo(
     () => sourceSupportsProgress(playerSource),
     [playerSource],
@@ -2463,7 +2463,7 @@ Episode not found on this source
                     </div>
                   </div>
                 )}
-                {playerSource.startsWith("vidrock") ||
+                {playerSource.startsWith("vidrock") || playerSource === "vidora" ||
                 playerSource.startsWith("harvest") ? (
                   <NativeServerPlayer
                     source={playerSource}

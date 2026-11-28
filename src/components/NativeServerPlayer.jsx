@@ -59,9 +59,11 @@ export default function NativeServerPlayer({
           if (!data.ok || !data.m3u8) {
             throw new Error(data.error || "No stream found");
           }
-          playUrl = `/api/player/play?u=${encodeURIComponent(data.m3u8)}${
-            data.referer ? `&r=${encodeURIComponent(data.referer)}` : ""
-          }`;
+          playUrl =
+            data.playUrl ||
+            `/api/player/play?u=${encodeURIComponent(data.m3u8)}${
+              data.referer ? `&r=${encodeURIComponent(data.referer)}` : ""
+            }`;
         }
 
         if (!alive) return;

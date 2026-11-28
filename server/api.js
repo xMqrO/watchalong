@@ -537,10 +537,13 @@ async function handlePlayerResolve(req, res) {
   if (!out.ok) {
     return sendJson(res, 200, { ok: false, error: out.error || "No stream" });
   }
-  const playUrl = `/api/player/play?u=${encodeURIComponent(out.url)}&r=${encodeURIComponent(out.referer)}${out.kind === "mp4" ? "&m=1" : ""}`;
+  const playUrl = `/api/player/play?u=${encodeURIComponent(out.url)}&r=${encodeURIComponent(out.referer)}${
+    out.kind === "mp4" ? "&m=1" : ""
+  }${out.keepMaster ? "&k=1" : ""}`;
   return sendJson(res, 200, {
     ok: true,
     url: `/api/player?u=${encodeURIComponent(playUrl)}`,
+    playUrl,
     m3u8: out.url,
     referer: out.referer,
     provider,

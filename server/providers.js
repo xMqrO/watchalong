@@ -1,4 +1,4 @@
-// Server-side stream resolvers for the embedding providers.
+﻿// Server-side stream resolvers for the embedding providers.
 //
 // Goal: get a provider's media URL WITHOUT ever loading the provider's ad-
 // ridden page in the browser. The resolved stream is served through our own
@@ -311,6 +311,26 @@ async function resolveVidrockPack(type, id, season, episode, agent) {
   return null;
 }
 
+// ── Vidora (api.obj3.top) ───────────────────────────────────────────────────
+// Open HLS endpoint, no Turnstile and no referer: a plain master playlist per
+// title with the audio group and subtitle renditions inlined. The master is
+// kept intact (keepMaster) so the player gets sound and subtitles — collapsing
+// to the single video variant would strip EXT-X-MEDIA.
+const VIDORA_BASE = "https://api.obj3.top/hls";
+const VIDORA_REFERER = "https://vidora.ac/";
+
+async function resolveVidoraPack(type, id, season, episode) {
+  const kind = type === "tv" ? "tv" : "movie";
+  const path =
+    kind === "tv"
+      ? `${kind}/${encodeURIComponent(String(id))}/${season || 1}/${episode || 1}/master.m3u8`
+      : `${kind}/${encodeURIComponent(String(id))}/master.m3u8`;
+  const url = `${VIDORA_BASE}/${path}`;
+  const alive = await probePlaylist(url, { Referer: VIDORA_REFERER });
+  if (!alive) return null;
+  return { url, referer: VIDORA_REFERER, kind: "hls", keepMaster: true };
+}
+
 // ── VidFast (https://vidfast.vc) ─────────────────────────────────────────────
 // Page route (Next.js app; the "en"/"token" value lives in its RSC payload) →
 // enc-vidfast → POST servers list → per-server stream URL (encrypted) →
@@ -399,6 +419,7 @@ async function encPostRaw(url, headers = {}) {
 
 export const PROVIDER_DEFS = {
   vidrock: { label: "Vidrock", clean: true },
+  vidora: { label: "Vidora", clean: true },
   vidsrc: { label: "VidSrc", clean: true },
   videasy: { label: "Videasy", clean: true },
   vidlink: { label: "VidLink", clean: true },
@@ -414,6 +435,7 @@ function normalize(provider, out) {
     referer: out.referer,
     kind: out.kind || "hls",
     provider,
+    keepMaster: !!out.keepMaster,
   };
 }
 
@@ -461,6 +483,8 @@ export async function resolveProviderStream({
       out = await resolveVideasyMirror(base);
     } else if (provider === "vidfast") {
       out = await resolveVidFastPack(type, id, season, episode);
+    } else if (provider === "vidora") {
+      out = await resolveVidoraPack(type, id, season, episode);
     } else if (provider === "vidrock" || provider.startsWith("vidrock-")) {
       // vidrock-<agent> pins one agent (e.g. vidrock-nova); plain "vidrock"
       // walks the agent list and returns the first that answers.
