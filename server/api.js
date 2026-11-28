@@ -1315,6 +1315,85 @@ async function handleSubtitles(req, res) {
 const DEFAULT_HARVEST_FILE =
   "C:\\Users\\Mohamed\\Desktop\\movie debuger\\servers-all.json";
 
+// ── /api/harvest/playlist — synthetic master: every quality + the audio ────
+// Some harvests carry a silent video ladder in `qualities` plus a separate
+// `audio` track. HLS keeps those apart via EXT-X-MEDIA, so we assemble a
+// master playlist that references both (each URI goes through the player
+// proxy for referer handling and ad stripping). Entries without a ladder
+// redirect to their single stream.
+const HARVEST_BW = { 2160: 16000000, 1440: 9000000, 1080: 6000000, 720: 3000000, 480: 1300000, 360: 800000 };
+
+function harvestBandwidth(resolution) {
+  const height = Number(String(resolution || "").split("x")[1]) || 0;
+  for (const step of [2160, 1440, 1080, 720, 480, 360]) {
+    if (height >= step) return HARVEST_BW[step];
+  }
+  return 2500000;
+}
+
+async function handleHarvestPlaylist(req, res) {
+  if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed" });
+  const q = new URL(req.url, "http://local").searchParams;
+  const server = String(q.get("server") || "");
+  const file = process.env.HARVEST_FILE || CONFIG.harvestFile || DEFAULT_HARVEST_FILE;
+
+  let entry = null;
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8"));
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const want = norm(server);
+    entry = (parsed.results || []).find((r) => norm(r.server).startsWith(want)) || null;
+  } catch {
+    entry = null;
+  }
+  if (!entry) return sendJson(res, 404, { error: "Server not in the current harvest" });
+
+  const origin = requestOrigin(req);
+  const ref = encodeURIComponent(entry.referer || "");
+  const viaProxy = (u) =>
+    `${origin}/api/player/play?u=${encodeURIComponent(u)}&r=${ref}`;
+
+  const qualities = Array.isArray(entry.qualities)
+    ? entry.qualities.filter((v) => v && typeof v.url === "string")
+    : [];
+
+  if (qualities.length === 0) {
+    res.statusCode = 302;
+    res.setHeader("Location", viaProxy(entry.stream));
+    res.setHeader("Cache-Control", "no-store");
+    res.end();
+    return;
+  }
+
+  const audioTracks = (Array.isArray(entry.audio) ? entry.audio : entry.audio ? [entry.audio] : [])
+    .filter((a) => a && typeof a.url === "string");
+  const audio = audioTracks.length > 0;
+  const lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-INDEPENDENT-SEGMENTS"];
+  audioTracks.forEach((track, i) => {
+    const name = String(track.name || `Audio ${i + 1}`).replace(/"/g, "");
+    const lang = String(track.language || "").replace(/"/g, "");
+    lines.push(
+      `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="${name}",LANGUAGE="${lang}",DEFAULT=${i === 0 ? "YES" : "NO"},AUTOSELECT=YES,URI="${viaProxy(track.url)}"`,
+    );
+  });
+  const sorted = [...qualities].sort(
+    (a, b) => harvestBandwidth(a.resolution) - harvestBandwidth(b.resolution),
+  );
+  for (const v of sorted) {
+    lines.push(
+      `#EXT-X-STREAM-INF:BANDWIDTH=${harvestBandwidth(v.resolution)}${
+        v.resolution ? `,RESOLUTION=${v.resolution}` : ""
+      }${audio ? ',AUDIO="aud"' : ""}`,
+    );
+    lines.push(viaProxy(v.url));
+  }
+
+  res.statusCode = 200;
+  res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
+  res.setHeader("Cache-Control", "private, max-age=30");
+  res.end(lines.join("\n"));
+}
+
 async function handleHarvest(req, res) {
   if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed" });
   const file =
@@ -1332,6 +1411,13 @@ async function handleHarvest(req, res) {
         kind: r.kind || (isHlsUrl(r.stream) ? "hls" : "file"),
         fourk: r.fourk || null,
         resolutions: Array.isArray(r.resolutions) ? r.resolutions : [],
+        qualities: Array.isArray(r.qualities) ? r.qualities.length : 0,
+        audio: (() => {
+          const tracks = Array.isArray(r.audio) ? r.audio : r.audio ? [r.audio] : [];
+          return tracks.length
+            ? tracks.map((a) => String(a?.name || "Audio")).join(", ")
+            : null;
+        })(),
       }));
     return sendJson(res, 200, {
       ok: true,
@@ -1479,6 +1565,11 @@ export async function handleApiRequest(req, res) {
 
     if (url.startsWith("/api/stream")) {
       await handleStream(req, res, url);
+      return true;
+    }
+
+    if (url.startsWith("/api/harvest/playlist")) {
+      await handleHarvestPlaylist(req, res);
       return true;
     }
 

@@ -31,23 +31,24 @@ export default function NativeServerPlayer({
 
     (async () => {
       try {
-        let stream = null;
-        let referer = "";
+        let playUrl = null;
 
         if (source.startsWith("harvest-")) {
-          const slug = slugOf(source.slice(8));
+          const slug = source.slice(8);
+          // Confirm the server is in the current harvest (nice error if not),
+          // then let the server assemble the master — all qualities and the
+          // separate audio track included.
           const res = await fetch("/api/harvest");
           const data = await res.json();
           const hit = (Array.isArray(data.servers) ? data.servers : []).find(
-            (s) => slugOf(s.server).startsWith(slug),
+            (s) => slugOf(s.server).startsWith(slugOf(slug)),
           );
           if (!hit) {
             throw new Error(
-              `"${source.slice(8)}" is not in the current harvest — re-hunt in the Movie Debugger.`,
+              `"${slug}" is not in the current harvest — re-hunt in the Movie Debugger.`,
             );
           }
-          stream = hit.stream;
-          referer = hit.referer || "";
+          playUrl = `/api/harvest/playlist?server=${encodeURIComponent(slug)}`;
         } else {
           const res = await fetch("/api/player/resolve", {
             method: "POST",
@@ -58,14 +59,12 @@ export default function NativeServerPlayer({
           if (!data.ok || !data.m3u8) {
             throw new Error(data.error || "No stream found");
           }
-          stream = data.m3u8;
-          referer = data.referer || "";
+          playUrl = `/api/player/play?u=${encodeURIComponent(data.m3u8)}${
+            data.referer ? `&r=${encodeURIComponent(data.referer)}` : ""
+          }`;
         }
 
         if (!alive) return;
-        const playUrl = `/api/player/play?u=${encodeURIComponent(stream)}${
-          referer ? `&r=${encodeURIComponent(referer)}` : ""
-        }`;
         setState({ status: "ready", playUrl });
       } catch (err) {
         if (alive) setState({ status: "error", message: String(err.message || err) });
